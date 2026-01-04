@@ -1,0 +1,268 @@
+
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Demo Carrinho</title>
+  <style>
+    body { background:#111; color:#eee; font-family:Arial,Helvetica,sans-serif; padding:20px; }
+    .produtos { display:flex; gap:12px; flex-wrap:wrap; }
+    .produto { background:#222; padding:12px; border-radius:8px; width:200px; }
+    .produto img { width:100%; height:120px; object-fit:cover; border-radius:6px; }
+    button { cursor:pointer; }
+    .carrinho { position:fixed; right:20px; top:20px; width:320px; background:#161616; padding:12px; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,0.6); }
+    .item { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+    .item img { width:50px; height:50px; object-fit:cover; border-radius:6px; }
+    .quant { width:40px; text-align:center; }
+    .total { font-weight:800; margin-top:8px; font-size:18px; }
+    .small { font-size:13px; color:#bbb; }
+  </style>
+</head>
+<body>
+
+  <h1>Loja Demo — Carrinho com localStorage</h1>
+
+  <div>
+    <strong>Produtos:</strong>
+    <div id="produtos" class="produtos"></div>
+  </div>
+
+  <div class="carrinho" id="carrinhoBox">
+    <h3>Teu Carrinho</h3>
+    <div id="carrinhoLista"></div>
+    <div class="total">Total: € <span id="total">0.00</span></div>
+    <div style="margin-top:8px;">
+      <button id="checkoutBtn">Checkout (PayPal)</button>
+      <button id="limparBtn" style="margin-left:8px;background:#770000;color:#fff;">Limpar</button>
+    </div>
+    <p class="small">Os itens ficam guardados no teu navegador.</p>
+  </div>
+
+<script>
+/* ===========================
+   1) ARRAY DE PRODUTOS (inventário)
+   =========================== */
+const produtos = [
+  { id: 1, nome: "T-shirt Preto", preco: 19.99, imagem: "https://via.placeholder.com/400x300/222/fff?text=T-shirt" },
+  { id: 2, nome: "Camisola Cinza", preco: 34.50, imagem: "https://via.placeholder.com/400x300/444/fff?text=Camisola" },
+  { id: 3, nome: "Polo Branca", preco: 24.00, imagem: "https://via.placeholder.com/400x300/666/fff?text=Polo" }
+];
+
+/* ===========================
+   2) CARRINHO (array que vai guardar items)
+   Cada item no carrinho terá: id, nome, preco, imagem, quantidade
+   =========================== */
+let carrinho = []; // começa vazio, depois carregamos do localStorage
+
+const STORAGE_KEY = 'va_carrinho'; // chave usada no localStorage
+
+/* ===========================
+   3) FUNÇÃO: salvar no localStorage
+   Converte o array em string e guarda
+   =========================== */
+function salvarCarrinho() {
+  // JSON.stringify transforma o array num texto
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(carrinho));
+}
+
+/* ===========================
+   4) FUNÇÃO: carregar do localStorage (quando a página abre)
+   =========================== */
+function carregarCarrinho() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      carrinho = JSON.parse(saved);
+    } catch(e) {
+      // se o JSON estiver estragado, limpamos para evitar bugs
+      carrinho = [];
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } else {
+    carrinho = [];
+  }
+}
+
+/* ===========================
+   5) FUNÇÃO: renderizar produtos na página
+   Cria os elementos HTML para cada produto com botão "Adicionar"
+   =========================== */
+function renderProdutos() {
+  const container = document.getElementById('produtos');
+  container.innerHTML = ''; // esvazia antes
+  produtos.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'produto';
+    el.innerHTML = `
+      <img src="${p.imagem}" alt="${p.nome}">
+      <h4>${p.nome}</h4>
+      <p>€ ${p.preco.toFixed(2)}</p>
+      <button data-id="${p.id}">Adicionar ao carrinho</button>
+    `;
+    container.appendChild(el);
+  });
+
+  // adicionar eventos aos botões (delegação simples)
+  container.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.getAttribute('data-id'));
+      adicionarAoCarrinho(id);
+    });
+  });
+}
+
+/* ===========================
+   6) FUNÇÃO: adicionar item ao carrinho
+   - Se já existir no carrinho, só aumenta a quantidade
+   - Se não existir, insere um novo objeto com quantidade = 1
+   =========================== */
+function adicionarAoCarrinho(idProduto) {
+  const produto = produtos.find(p => p.id === idProduto);
+  if (!produto) return;
+
+  const existente = carrinho.find(i => i.id === idProduto);
+  if (existente) {
+    existente.quantidade += 1;
+  } else {
+    carrinho.push({
+      id: produto.id,
+      nome: produto.nome,
+      preco: produto.preco,
+      imagem: produto.imagem,
+      quantidade: 1
+    });
+  }
+
+  salvarCarrinho(); // guarda sempre que muda
+  renderCarrinho();
+}
+
+/* ===========================
+   7) FUNÇÃO: remover item (completa) do carrinho pelo id
+   =========================== */
+function removerDoCarrinho(idProduto) {
+  carrinho = carrinho.filter(item => item.id !== idProduto);
+  salvarCarrinho();
+  renderCarrinho();
+}
+
+/* ===========================
+   8) FUNÇÃO: alterar quantidade (pode ser + ou -)
+   =========================== */
+function alterarQuantidade(idProduto, novaQuant) {
+  const item = carrinho.find(i => i.id === idProduto);
+  if (!item) return;
+  item.quantidade = Math.max(0, Math.floor(novaQuant)); // evita negativos e usa inteiro
+  if (item.quantidade === 0) {
+    // se ficar 0, removemos do carrinho
+    removerDoCarrinho(idProduto);
+    return;
+  }
+  salvarCarrinho();
+  renderCarrinho();
+}
+
+/* ===========================
+   9) FUNÇÃO: calcular total do carrinho
+   Usa reduce para somar preco * quantidade
+   =========================== */
+function calcularTotal() {
+  const total = carrinho.reduce((acc, item) => acc + item.preco * item.quantidade, 0);
+  return Number(total.toFixed(2)); // 2 casas decimais
+}
+
+/* ===========================
+   10) FUNÇÃO: renderizar o carrinho na sidebar
+   Gera HTML com imagem, nome, preço, input de quantidade e botão remover
+   =========================== */
+function renderCarrinho() {
+  const lista = document.getElementById('carrinhoLista');
+  const totalSpan = document.getElementById('total');
+  lista.innerHTML = '';
+
+  if (carrinho.length === 0) {
+    lista.innerHTML = '<p class="small">Carrinho vazio.</p>';
+  } else {
+    carrinho.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.innerHTML = `
+        <img src="${item.imagem}" alt="${item.nome}">
+        <div style="flex:1">
+          <div><strong>${item.nome}</strong></div>
+          <div class="small">€ ${item.preco.toFixed(2)}</div>
+        </div>
+        <input class="quant" type="number" min="0" value="${item.quantidade}" data-id="${item.id}">
+        <button data-remove="${item.id}">X</button>
+      `;
+      lista.appendChild(div);
+    });
+
+    // eventos para inputs de quantidade
+    lista.querySelectorAll('input[type="number"]').forEach(inp => {
+      inp.addEventListener('change', (e) => {
+        const id = Number(inp.getAttribute('data-id'));
+        const q = Number(inp.value);
+        alterarQuantidade(id, q);
+      });
+    });
+
+    // eventos para botões remover
+    lista.querySelectorAll('button[data-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-remove'));
+        removerDoCarrinho(id);
+      });
+    });
+  }
+
+  // atualiza total
+  totalSpan.textContent = calcularTotal().toFixed(2);
+}
+
+/* ===========================
+   11) FUNÇÃO: checkout simples com PayPal.Me
+   - Gera um link com o valor total
+   - Abre numa nova aba
+   =========================== */
+function checkoutPayPal() {
+  const total = calcularTotal();
+  if (total <= 0) {
+    alert('Carrinho vazio.');
+    return;
+  }
+  // substitui "teupaypal" pelo teu usuário do paypal.me
+  const yourPaypalUser = 'TEU_PAYPALME';
+  // PayPal aceita valores com ponto (.) mês decimal
+  const link = `https://www.paypal.com/paypalme/${yourPaypalUser}/${total}`;
+  window.open(link, '_blank');
+}
+
+/* ===========================
+   12) limpar carrinho (botão)
+   =========================== */
+function limparCarrinho() {
+  if (!confirm('Tens a certeza que queres limpar o carrinho?')) return;
+  carrinho = [];
+  salvarCarrinho();
+  renderCarrinho();
+}
+
+/* ===========================
+   13) setup inicial quando a página carrega
+   =========================== */
+document.getElementById('checkoutBtn').addEventListener('click', checkoutPayPal);
+document.getElementById('limparBtn').addEventListener('click', limparCarrinho);
+
+carregarCarrinho();   // carrega do localStorage para a variável carrinho
+renderProdutos();     // mostra os produtos
+renderCarrinho();     // mostra o carrinho (restaurado)
+</script>
+</body>
+</html>, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    
+
+</html>
